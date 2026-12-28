@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CS2 Demo Extractor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23263140'/%3E%3Cpath d='M6 9h20M6 16h20M6 23h11' stroke='%23e2bd72' stroke-width='4'/%3E%3C/svg%3E">
+<style>
+:root{
+  --ground:#263140; --well:#1e2733; --raise:#314053; --hover:#3b4d64; --line:#43546a; --soft:#35445a;
+  --text:#eef2f6; --dim:#aab8c8; --bad:#ffab9b; --badbg:#5a2f2c; --good:#a5dcae; --ink:#10202f;
+  --accent:#9cc9f5; --map:#8fa0b3; --tab-ink:#16202b; --scale:1;
+  --side:max(24px,calc((100vw - 78rem)/2));
+  font:calc(15px*var(--scale))/1.45 Bahnschrift,"DIN Alternate","Barlow","Segoe UI",system-ui,sans-serif;
+  color-scheme:dark;
+}
+[data-theme=black]{--ground:#000;--well:#101418;--raise:#1b2128;--hover:#28313b;--line:#37424e;--soft:#232b34;--dim:#a3afbb}
+[data-theme=light]{--ground:#f3f6f9;--well:#e4e9ef;--raise:#fff;--hover:#d8e0e9;--line:#b4c0cd;--soft:#d3dbe4;--text:#17212c;--dim:#526273;--bad:#a83222;--badbg:#fbe0db;--good:#1d6b34;--ink:#fff;color-scheme:light}
+[data-accent=gold]{--accent:#e8c473}[data-accent=green]{--accent:#9fdcae}[data-accent=red]{--accent:#ffab9b}[data-accent=violet]{--accent:#c9b8f5}
+[data-theme=light]{--accent:#1c5f9f}[data-theme=light][data-accent=gold]{--accent:#7d5300}[data-theme=light][data-accent=green]{--accent:#1f6b3a}[data-theme=light][data-accent=red]{--accent:#a63a28}[data-theme=light][data-accent=violet]{--accent:#5b41a8}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--ground);color:var(--text);display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
+body.wait{visibility:hidden}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--raise);border:1px solid var(--line);border-radius:3px;padding:.4em .85em;cursor:pointer}
+button:hover:not(:disabled){background:var(--hover)}
+button:disabled,input:disabled,select:disabled{opacity:.5;cursor:default}
+button.go{background:var(--accent);border-color:var(--accent);color:var(--ink);font-weight:600}
+button.go:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 84%,var(--text))}
+button.big{font-size:1.13rem;padding:.55em 1.3em}
+button.link{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+button.link:hover:not(:disabled){background:none;color:var(--text)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=text],input[type=password],select{background:var(--well);border:1px solid var(--line);border-radius:3px;padding:.4em .6em;min-width:0}
+[data-theme=light] input[type=text],[data-theme=light] input[type=password],[data-theme=light] select{background:#fff}
+input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:1.1rem;height:1.1rem;margin:0;flex:none}
+label.check{display:flex;gap:.55em;align-items:center;cursor:pointer}
+
+nav{display:flex;gap:4px;padding:12px var(--side) 0;background:var(--well);align-items:center;flex-wrap:wrap}
+nav [role=tab]{background:none;border:0;border-radius:3px 3px 0 0;padding:.55em 1.05em .6em;font-size:1.13rem;color:var(--dim)}
+nav [role=tab]:hover{background:none!important;color:var(--text)}
+nav [role=tab][aria-selected=true]{background:var(--ground)!important;color:var(--text);font-weight:600}
+nav .gap{flex:1}
+nav .right{margin-bottom:8px;margin-left:6px}
+
+#finder{padding:18px var(--side) 0}
+#finder form{display:flex;gap:10px;flex-wrap:wrap}
+#nick{width:22rem;font-size:1.13rem}
+.switch{display:flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.switch label{display:flex;cursor:pointer}
+.switch input{position:absolute;opacity:0;width:1px;height:1px}
+.switch span{padding:.4em .95em;display:flex;align-items:center;font-size:1.13rem;color:var(--dim)}
+.switch input:checked+span{background:var(--hover);color:var(--text);font-weight:600}
+.switch input:focus-visible+span{outline:2px solid var(--accent);outline-offset:-2px}
+.team{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1rem;align-items:center;padding:.6rem 0;border-top:1px solid var(--soft)}
+#finder p{margin:10px 0 0;color:var(--dim);max-width:85ch}
+#finder .err{color:var(--bad)}
+#finder p:empty{display:none}
+#hint{padding:14px var(--side) 0;color:var(--dim)}
+
+/* Every demo is one slice in its map's color, and fills in as it is extracted. */
+#strip{display:flex;height:3.3rem;margin:18px var(--side) 0;gap:2px;flex:none}
+#strip button{flex:1 1 0;min-width:0;border:0;border-radius:0;padding:0 .6em;text-align:left;color:var(--tab-ink);font-weight:600;position:relative;overflow:hidden;white-space:nowrap;background:color-mix(in srgb,var(--map) 62%,var(--ground))}
+#strip button:hover{background:color-mix(in srgb,var(--map) 76%,var(--ground))!important}
+#strip i{position:absolute;inset:0 auto 0 0;background:var(--map);transition:width .25s}
+#strip span{position:relative;display:block;line-height:1.15;overflow:hidden;text-overflow:ellipsis}
+#strip.filtered button:not([aria-pressed=true]){opacity:.38}
+
+main{flex:1;overflow:auto;padding:6px var(--side) 24px;scrollbar-color:var(--line) transparent}
+.group{display:flex;gap:16px;align-items:baseline;margin:16px 0 4px;flex-wrap:wrap}
+.group h2{margin:0;font-size:1.13rem;font-weight:600}
+.group span{color:var(--dim)}
+.group .push{margin-left:auto}
+.row{display:grid;grid-template-columns:1.4rem 5px minmax(0,1fr) 9.5rem 4.8rem 11rem 1.7rem;gap:0 .85rem;align-items:center;padding:.6rem 0;border-top:1px solid var(--soft)}
+.nosize .row{grid-template-columns:1.4rem 5px minmax(0,1fr) 9.5rem 11rem 1.7rem}.nosize .size{display:none}
+.compact .row{padding:.24rem 0}.compact .new{font-size:1rem}.compact .old{font-size:.82rem}
+.row .tab{align-self:stretch;background:var(--map)}
+.new{font-size:1.1rem;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.new b{font-weight:600;margin-right:.55em}
+.old{color:var(--dim);font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row small{display:block;color:var(--dim);font-size:.88rem}
+.num{text-align:right}
+.row.quiet .new{color:var(--dim)}
+.state{font-size:.93rem;line-height:1.3}.state.done{color:var(--good)}
+.why{color:var(--bad);font-size:.93rem}
+.x{background:none;border:0;padding:0;width:1.7rem;height:1.7rem;color:var(--dim);font-size:1.2rem;line-height:1}
+.x:hover{color:var(--text)}
+.bar{height:5px;background:var(--well);margin-top:4px}
+.bar b{display:block;height:100%;background:var(--accent)}
+.empty{padding:44px 0 20px;max-width:58ch}
+.empty h2{margin:0 0 6px;font-size:1.5rem;font-weight:600}
+.empty p{margin:0 0 12px;color:var(--dim)}
+
+footer{padding:13px var(--side);background:var(--well);display:flex;gap:10px 22px;align-items:center;flex-wrap:wrap}
+#sum{flex:1 1 15rem} #sum small{display:block;color:var(--dim)}
+#toast{position:fixed;left:var(--side);right:var(--side);bottom:92px;padding:11px 15px;background:var(--badbg);border:1px solid var(--bad);border-radius:3px;display:none;z-index:5}
+#toast.on{display:block}
+
+#prefs section{max-width:56rem;padding:22px 0 12px;border-bottom:1px solid var(--soft)}
+#prefs section:last-child{border:0}
+#prefs h2{margin:0 0 10px;font-size:1.3rem;font-weight:600}
+.set{display:grid;grid-template-columns:13rem minmax(0,1fr);gap:4px 20px;padding:7px 0;align-items:center}
+.set>span:first-child{color:var(--dim);align-self:start;padding-top:.3em}
+.set .path{display:flex;gap:12px;align-items:center}.set .path output{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stack{display:grid;gap:9px}
+.inline{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:center}
+.note{color:var(--dim);font-size:.93rem}
+.swatch input{position:absolute;opacity:0;width:1px;height:1px}
+.swatch span{display:block;width:2.1rem;height:2.1rem;border-radius:50%;background:var(--c);border:3px solid var(--ground);outline:1px solid var(--line);cursor:pointer}
+.swatch input:checked+span{outline:3px solid var(--text)}
+.swatch input:focus-visible+span{outline:3px dashed var(--text)}
+#custom{width:26rem;max-width:100%}
+input[type=range]{accent-color:var(--accent);width:14rem}
+
+dialog{background:var(--ground);color:inherit;border:1px solid var(--line);border-radius:4px;width:min(41rem,94vw);padding:20px 22px}
+dialog::backdrop{background:#0f1620b3}
+dialog h2{margin:0 0 12px;font-size:1.33rem;font-weight:600}
+dialog .foot{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+dialog input{width:100%}
+dialog p,dialog ol{color:var(--dim);margin:0 0 12px} dialog ol{padding-left:20px}
+#places{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#places button{padding:.2em .7em;font-size:.93rem}
+.box{max-height:17rem;overflow:auto;background:var(--well);border:1px solid var(--line)}
+#dirs{height:17rem}
+#dirs button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none;padding:.35em .75em}
+#dirs button:hover{background:var(--hover)}
+#dirs div{padding:.5em .75em}
+#cleanList{padding:8px 12px;color:var(--text)} #cleanList div{display:flex;gap:14px;justify-content:space-between} #cleanList div span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#notes{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+.err{color:var(--bad)!important;margin:8px 0 0!important}.err:empty{display:none}
+@media(max-width:52rem){.row,.nosize .row{grid-template-columns:1.4rem 5px minmax(0,1fr) 9rem 1.7rem}.row .size{display:none}.row .when{grid-column:3;grid-row:2;display:flex;gap:10px}.row .state{grid-column:4;grid-row:1/3}.row .tab,.row .pick,.row .x{grid-row:1/3}.set{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){#strip i{transition:none}}
+</style>
+<body class="wait">
+
+<nav role="tablist">
+  <button role="tab" data-tab="demos">Demos</button>
+  <button role="tab" data-tab="find">Find matches</button>
+  <button role="tab" data-tab="prefs">Settings</button>
+  <span class="gap"></span>
+  <button class="right go" id="upd" hidden></button>
+  <button class="right" id="open">Open demo folder</button>
+</nav>
+
+<section id="finder" hidden>
+  <form id="findForm">
+    <span class="switch" role="radiogroup" aria-label="Look up"><label><input type="radio" name="kind" value="player" checked><span>Player</span></label><label><input type="radio" name="kind" value="team"><span>Team</span></label></span>
+    <input type="text" id="nick" autocomplete="off" spellcheck="false">
+    <button class="go" id="find">Find</button>
+  </form>
+  <p class="err" id="nerr" role="alert"></p>
+  <p id="findNote"></p>
+</section>
+<div id="hint" hidden>These are download dates. <button class="link" id="hintKey">Add a free FACEIT key</button> to use match dates and team names.</div>
+<div id="strip" role="group" aria-label="Filter by map"></div>
+<main id="list"></main>
+
+<main id="prefs" hidden>
+  <section>
+    <h2>Look</h2>
+    <div class="set"><span>Theme</span><div class="inline" id="themes">
+      <label class="check"><input type="radio" name="theme" value="dark">Dark</label>
+      <label class="check"><input type="radio" name="theme" value="black">Black</label>
+      <label class="check"><input type="radio" name="theme" value="light">Light</label>
+      <label class="check"><input type="radio" name="theme" value="system">Same as Windows</label></div></div>
+    <div class="set"><span>Accent color</span><div class="inline" id="accents"></div></div>
+    <div class="set"><span>Text size</span><div class="inline"><input type="range" id="scale" min="80" max="150" step="5" aria-label="Text size"><output id="scaleOut"></output></div></div>
+    <div class="set"><span>Demo list</span><div class="stack">
+      <label class="check"><input type="checkbox" data-look="compact">Compact rows</label>
+      <label class="check"><input type="checkbox" data-look="mapBar">Map bar above the list</label>
+      <label class="check"><input type="checkbox" data-look="sizes">File sizes</label>
+      <label class="check"><input type="checkbox" data-look="original">Original file names</label>
+      <label class="check"><input type="checkbox" data-look="done">Keep the list of finished demos open</label></div></div>
+  </section>
+  <section>
+    <h2>Folders</h2>
+    <div class="set"><span>Demos from</span><div class="path"><output id="in"></output><button data-pick="in">Change</button></div></div>
+    <div class="set"><span>Put them in</span><div class="path"><output id="out"></output><button data-pick="out">Change</button></div></div>
+    <div class="set"><span></span><div class="stack">
+      <label class="check"><input type="checkbox" data-set="subfolders">Look in subfolders too</label>
+      <label class="check"><input type="checkbox" data-set="loose">Include .dem files that are already unpacked</label></div></div>
+  </section>
+  <section>
+    <h2>Names</h2>
+    <div class="set"><span>File name</span><div class="stack">
+      <div class="inline"><select id="tpl" aria-label="File name">
+        <option value="{map}_{date}_{id}">map, date</option>
+        <option value="{date}_{map}_{id}">date, map</option>
+        <option value="{map}_{date}[_{team1}_vs_{team2}]_{id}">map, date, teams</option>
+        <option value="custom">custom</option>
+      </select><span id="example" class="note"></span></div>
+      <div id="customBox" class="stack" hidden><input type="text" id="custom" aria-label="Custom file name" spellcheck="false">
+      <span class="note">Use {map} {date} {time} {team1} {team2} {id}. A part in [brackets] is left out when it has no value.</span></div></div></div>
+    <div class="set"><span></span><div class="stack">
+      <label class="check"><input type="checkbox" data-set="byMap">One folder per map</label>
+      <label class="check"><input type="checkbox" data-set="markDates">Add "dl" to dates that are only the download date</label></div></div>
+  </section>
+  <section>
+    <h2>After extracting</h2>
+    <div class="set"><span>Downloaded archive</span><div class="stack" id="after">
+      <label class="check"><input type="radio" name="after" value="keep">Leave it where it is</label>
+      <label class="check"><input type="radio" name="after" value="move">Move it to an "Extracted archives" folder</label>
+      <label class="check"><input type="radio" name="after" value="recycle">Move it to the Recycle Bin</label></div></div>
+    <div class="set"><span>Hidden demos</span><div class="inline"><span id="hiddenText"></span><button id="unhide">Show them again</button></div></div>
+  </section>
+  <section>
+    <h2>FACEIT</h2>
+    <div class="set"><span>API key</span><div class="inline"><span id="keyText"></span><button id="keyBtn"></button></div></div>
+  </section>
+  <section>
+    <h2>Updates</h2>
+    <div class="set"><span>Version</span><div class="stack"><div class="inline"><span id="ver"></span><button id="check">Check for updates</button><button class="link" id="page">All versions on GitHub</button></div>
+      <span class="note" id="updText" role="status"></span>
+      <label class="check"><input type="checkbox" data-set="updates">Check when the app starts</label></div></div>
+  </section>
+</main>
+
+<footer>
+  <label class="check" title="Works while this window is open"><input type="checkbox" id="watch">Extract new downloads automatically</label>
+  <div id="sum" role="status"></div>
+  <button id="all" class="link"></button>
+  <button id="scan" class="link">Scan again</button>
+  <button id="run" class="go big"></button>
+</footer>
+<div id="toast" role="alert"></div>
+
+<dialog id="folder">
+  <h2 id="folderTitle"></h2>
+  <input type="text" id="fpath" aria-label="Folder path" spellcheck="false">
+  <div id="places"></div>
+  <div id="dirs" class="box"></div>
+  <p class="err" id="ferr"></p><p id="fnote"></p>
+  <div class="foot"><button data-close>Cancel</button><button class="go" id="fuse">Use this folder</button></div>
+</dialog>
+
+<dialog id="key">
+  <h2>FACEIT key</h2>
+  <p>A demo file doesn't contain its date, but FACEIT knows when each match was played. A free API key lets the app ask, and lets you look up players and teams.</p>
+  <ol>
+    <li>Sign in at developers.faceit.com, open App Studio and create an app.</li>
+    <li>In the app, create an API key of the type "Server side".</li>
+    <li>Paste it here.</li>
+  </ol>
+  <input type="password" id="keyIn" aria-label="FACEIT API key" autocomplete="off" spellcheck="false">
+  <p class="err" id="kerr"></p>
+  <p style="margin-top:10px">The key is saved as plain text in your Windows user profile and is only sent to FACEIT.</p>
+  <div class="foot"><button id="kdel">Remove key</button><button data-close>Cancel</button><button class="go" id="ksave">Save key</button></div>
+</dialog>
+
+<dialog id="clean">
+  <h2 id="cleanTitle"></h2>
+  <p>Every demo in these files is already in your demo folder. You can restore them from the Recycle Bin.</p>
+  <div class="box" id="cleanList"></div>
+  <p class="err" id="cerr"></p>
+  <div class="foot"><button data-close>Cancel</button><button class="go" id="cleanGo">Move to Recycle Bin</button></div>
+</dialog>
+
+<dialog id="update">
+  <h2 id="uTitle"></h2>
+  <p id="uText"></p>
+  <div class="box" id="notes"></div>
+  <div class="bar" id="uBar" hidden><b></b></div>
+  <p class="err" id="uerr"></p>
+  <div class="foot"><button data-close id="uLater">Later</button><button class="go" id="uGo">Install and restart</button></div>
+</dialog>
+
+<script>
+const $=id=>document.getElementById(id),all=q=>[...document.querySelectorAll(q)];
+const COLORS={mirage:'#e2bd72',inferno:'#d98e66',nuke:'#79b4d8',dust2:'#d6c08f',ancient:'#7fb285',anubis:'#5fb9a9',overpass:'#a9b97a',train:'#b9a59a',vertigo:'#93b6ea',cache:'#b4c46c',cobblestone:'#b3a6cf'};
+const color=m=>{if(COLORS[m])return COLORS[m];let h=0;for(const c of m||'')h=(h*31+c.charCodeAt(0))%360;return m?`hsl(${h} 38% 68%)`:'#8fa0b3'};
+const ACCENTS={blue:'#9cc9f5',gold:'#e8c473',green:'#9fdcae',red:'#ffab9b',violet:'#c9b8f5'};
+const ROOMS=10,MATCHTIME='FACEIT match time';
+let S=null,view='demos',filter='',off=new Set(),on=new Set(),finding=false,editing=false,picking='',showDone=null,loaded='',installing=false,choices=null,asked=false;
+
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function btn(text,fn,cls){const b=el('button',cls,text);b.onclick=fn;return b}
+const gb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':Math.max(1,Math.round(n/1e6))+' MB';
+const plural=(n,w)=>n+' '+w+(n===1?'':w.endsWith('ch')?'es':'s');
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const day=d=>{const [y,m,x]=d.split(' ')[0].split('-').map(Number);return MON[m-1]+' '+x+(y===new Date().getFullYear()?'':', '+y)};
+
+let toastT;
+function toast(m){$('toast').textContent=m;$('toast').classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('on'),7000)}
+async function api(path,body={}){
+  let r;
+  try{r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-App':'1'},body:JSON.stringify(body)})}
+  catch{throw Error('The app has closed. Start it again from its icon.')}
+  const j=await r.json().catch(()=>({error:'Unexpected answer from the app.'}));
+  if(!r.ok)throw Error(j.error);
+  return j;
+}
+const act=(...a)=>api(...a).catch(e=>{toast(e.message);if(S)render()});
+
+/* ---- demos ---- */
+const active=i=>i.status==='ready'||i.status==='working';
+const finished=i=>i.status==='done'||i.status==='skip';
+const inMap=i=>!filter||i.map===filter;
+const newest=(a,b)=>b.date.localeCompare(a.date)||a.id-b.id;
+const chosen=()=>S.items.filter(i=>i.status==='ready'&&inMap(i)&&!off.has(i.id));
+
+function row(i){
+  const r=el('div','row'+(i.status==='skip'?' quiet':''));r.id='i'+i.id;r.style.setProperty('--map',color(i.map));
+  const pick=el('span','pick');
+  if(i.status==='ready'){const c=el('input');c.type='checkbox';c.checked=!off.has(i.id);c.disabled=!!S.busy;c.setAttribute('aria-label','Include '+i.newName);
+    c.onchange=()=>{c.checked?off.delete(i.id):off.add(i.id);foot()};pick.append(c)}
+  const name=el('div');name.style.minWidth=0;
+  const head=el('div','new'),file=(i.newName||'').split('/').pop();
+  if(i.map){head.append(el('b','',i.map));if(i.team1&&i.team2)head.append(`${i.team1} vs ${i.team2}`)}else head.append(i.original);
+  head.title=i.newName||i.original;name.append(head);
+  if(i.status==='error')name.append(el('div','why',(i.map?i.original+': ':'')+i.note));
+  else{const nameless=!/^\d+-[0-9a-f]{8}-/i.test(i.original);
+    const o=el('div','old',file?file+(nameless||S.settings.look.original?`, from ${i.original}`:''):i.original);o.title=o.textContent;name.append(o)}
+  const when=el('div','when');if(i.map){when.append(el('span','',day(i.date)));when.append(el('small','',i.dateFrom===MATCHTIME?i.date.split(' ')[1]:'download date'))}
+  const st=el('div','state '+i.status);
+  if(i.status==='working'){st.append('Extracting '+Math.round(i.progress*100)+'%');const b=el('div','bar'),f=el('b');f.style.width=i.progress*100+'%';b.append(f);st.append(b)}
+  else if(i.status!=='error'){
+    const t={ready:{extract:'',move:'Already unpacked, will be moved',rename:'Match date found, will be renamed'}[i.action],skip:i.note==='already extracted'?'Extracted earlier':'Second copy',done:{extract:'Extracted',move:'Moved',rename:'Renamed'}[i.action]}[i.status];
+    st.textContent=i.note&&i.status!=='skip'?(t?t+', '+i.note:i.note):t}
+
+  const hide=btn('×',()=>act('hide',{ids:[i.id]}),'x');hide.title='Take off the list. The file stays where it is.';hide.setAttribute('aria-label','Hide '+(file||i.original));
+  r.append(pick,el('span','tab'),name,when,el('div','num size',gb(i.full||i.size)),st,i.status==='working'?el('span'):hide);
+  return r;
+}
+
+function group(title,note,...actions){const g=el('div','group');g.append(el('h2','',title));if(note)g.append(el('span','',note));actions.filter(Boolean).forEach((a,n)=>{if(!n)a.classList.add('push');g.append(a)});return g}
+
+function renderDemos(){
+  const list=$('list'),top=list.scrollTop,out=[],l=S.items.filter(inMap).sort(newest);
+  const bad=l.filter(i=>i.status==='error'),now=l.filter(active),done=l.filter(finished),open=showDone??S.settings.look.done;
+  if(bad.length)out.push(group(plural(bad.length,'problem'),'',btn('Hide all',()=>act('hide',{ids:bad.map(i=>i.id)}),'link')),...bad.map(row));
+  if(now.length){if(bad.length||done.length)out.push(group(S.busy==='run'?'Extracting':'To extract',String(now.length)));out.push(...now.map(row))}
+  else if(!bad.length||done.length){const e=el('div','empty');
+    if(S.busy)e.append(el('h2','','Looking for demos…'));
+    else if(done.length||S.leftover.length)e.append(el('h2','',bad.length?'Everything else is extracted':'Everything is extracted'),el('p','',S.watching?'New downloads are extracted as they arrive.':'New downloads show up here.'));
+    else{e.append(el('h2','','No demos yet'),el('p','',`Nothing to extract in ${S.settings.in}. Download demos with "Watch demo" in a FACEIT match room and they show up here.`));
+      const b=el('div','inline');b.append(btn('Find matches',()=>show('find')),btn('Choose another folder',()=>openFolder('in')));e.append(b)}
+    out.push(e)}
+  if(done.length){
+    out.push(group('Finished',String(done.length),btn(open?'Hide':'Show',()=>{showDone=!open;render()},'link'),btn('Clear',()=>act('hide',{ids:done.map(i=>i.id)}),'link')));
+    if(open)out.push(...done.map(row))}
+  if(S.leftover.length&&!S.busy){const g=el('div','group');g.append(el('span','',`${plural(S.leftover.length,'download')} you no longer need, ${gb(S.leftover.reduce((s,x)=>s+x.size,0))}`),btn('Clean up',openClean,'link'));out.push(g)}
+  list.replaceChildren(...out);list.scrollTop=top;
+}
+
+function strip(){
+  const by={};
+  if(view==='find')for(const m of S.player?.matches||[])(by[m.maps[0]||'unknown map']??=[]).push({status:owned(m)?'done':''});
+  else if(S.items.some(active))for(const i of S.items)if(i.map&&(active(i)||i.status==='done'))(by[i.map]??=[]).push(i);
+  const maps=Object.entries(by).sort((a,b)=>b[1].length-a[1].length);
+  if(filter&&!by[filter]){filter='';}
+  $('strip').hidden=!maps.length||!S.settings.look.mapBar;
+  if($('strip').hidden)filter='';
+  $('strip').classList.toggle('filtered',!!filter);
+  $('strip').replaceChildren(...maps.map(([m,l])=>{
+    const b=el('button');b.style.setProperty('--map',color(m==='unknown map'?'':m));b.style.flexGrow=l.length;b.setAttribute('aria-pressed',filter===m);b.title=`Show only ${m}`;
+    const f=el('i');f.style.width=100*l.reduce((s,i)=>s+(i.status==='done'?1:i.status==='working'?i.progress:0),0)/l.length+'%';
+    const done=l.filter(i=>i.status==='done').length;
+    b.append(f,el('span','',m),el('span','',done&&done<l.length?`${done} of ${l.length}`:l.length));
+    b.onclick=()=>{filter=filter===m?'':m;render()};return b}));
+}
+
+/* ---- find matches ---- */
+const matches=()=>(S.player?.matches||[]).filter(m=>!filter||(m.maps[0]||'unknown map')===filter);
+const picked=()=>matches().filter(m=>on.has(m.id));
+const owned=m=>m.have>=Math.max(1,m.maps.length);
+
+function matchRow(m){
+  const own=owned(m),r=el('div','row'+(own?' quiet':''));r.style.setProperty('--map',color(m.maps[0]));
+  const pick=el('span','pick'),c=el('input');c.type='checkbox';c.checked=on.has(m.id);c.setAttribute('aria-label',`Pick ${m.maps[0]||'match'} ${m.date}`);
+  c.onchange=()=>{c.checked?on.add(m.id):on.delete(m.id);foot()};pick.append(c);
+  const name=el('div');name.style.minWidth=0;const h=el('div','new');h.append(el('b','',m.maps.join(', ')||'Map unknown'));if(m.team1&&m.team2)h.append(`${m.team1} vs ${m.team2}`);h.title=h.textContent;name.append(h,el('div','old',m.event));
+  const when=el('div','when');when.append(el('span','',day(m.date)),el('small','',m.date.split(' ')[1]));
+  const res=el('div','num',m.result);if(m.scores.some(Boolean))res.append(el('small','',m.scores.filter(Boolean).join(', ')));
+  const st=el('div','state '+(own?'done':''),own?'Extracted':m.have?`${m.have} of ${m.maps.length} maps extracted`:m.listed?'Downloaded, not extracted yet':m.opened?'Waiting for the demo':'');
+  r.append(pick,el('span','tab'),name,when,res,st,el('span'));return r;
+}
+const team=()=>document.querySelector('[name=kind]:checked').value==='team';
+function kind(t){document.querySelector(`[name=kind][value=${t?'team':'player'}]`).checked=true;const p=t?'Team name, link or ID':'FACEIT username or profile link';$('nick').placeholder=p;$('nick').setAttribute('aria-label',p)}
+function renderFind(){
+  const p=S.player,list=$('list'),top=list.scrollTop;
+  $('find').disabled=finding||!S.hasKey;$('find').textContent=finding?'Finding…':'Find';$('nick').disabled=!S.hasKey;
+  if(!asked){asked=true;kind(S.settings.playerTeam);$('nick').value=S.settings.player}all('[name=kind]').forEach(x=>x.disabled=!S.hasKey);
+  const who=p?.team&&p.roster.length?`Roster: ${p.roster.join(', ')}. `:'';
+  $('findNote').textContent=choices?'':p?.matches.length?`${who}${plural(p.matches.length,'match')} in the last 30 days. Open the rooms you want and click "Watch demo" in each. Demos that land in ${S.settings.in} are extracted automatically.`:'';
+  if(choices){$('strip').hidden=true;list.replaceChildren(group('Which team do you mean?',''),...choices.map(t=>{const d=el('div','team'),n=el('div');n.style.minWidth=0;n.append(el('div','new',t.name),el('div','old',t.roster.join(', ')));d.append(n,btn('Choose',()=>find(t.id,true)));return d}))}
+  else if(p?.matches.length)list.replaceChildren(...matches().map(matchRow));
+  else{const e=el('div','empty');
+    if(!S.hasKey){e.append(el('h2','','Looking up matches needs a FACEIT key'),el('p','','It is free, and it also puts match dates and teams in your demo names.'),btn('Add FACEIT key',openKey))}
+    else if(p)e.append(el('h2','',`${p.name} has no CS2 matches in the last 30 days`),el('p','',p.team?'This counts matches entered as this team, or played with five of its current members. Older demos are usually gone from FACEIT.':'Older demos are usually gone from FACEIT.'));
+    else e.append(el('h2','','Look up a player or a whole team'),el('p','','You see their matches from the last 30 days, and which demos you already have.'));
+    list.replaceChildren(e)}
+  list.scrollTop=top;
+}
+
+/* ---- bottom bar ---- */
+function foot(){
+  const sum=$('sum'),busy=S.busy;$('watch').checked=S.watching;
+  if(view==='find'){
+    const p=choices?[]:picked(),n=Math.min(p.length,ROOMS);
+    sum.replaceChildren(busy==='run'?'Extracting…':p.length?`${plural(p.length,'match')} picked`:'');
+    if(p.length>ROOMS)sum.append(el('small','',`Rooms open ${ROOMS} at a time. Click again for the rest.`));
+    $('run').textContent=n?`Open ${plural(n,'match room')}`:'Open match rooms';$('run').disabled=!n;$('scan').hidden=true;
+    const missing=choices?[]:matches().filter(m=>!owned(m)&&!m.listed);
+    $('all').hidden=!missing.length&&!p.length;$('all').textContent=p.length?'Pick none':`Pick all ${missing.length} you don't have`;return}
+  const c=chosen(),size=c.reduce((s,i)=>s+(i.action==='extract'?i.full:0),0),unknown=c.some(i=>i.action==='extract'&&!i.full);
+  const work=S.items.filter(active).length,done=S.items.filter(i=>i.status==='done').length;
+  sum.replaceChildren(busy==='scan'?'Looking for demos…':busy==='run'?`${done} of ${done+work} finished`:busy==='clean'?'Cleaning up…':busy==='update'?'Updating…':c.length?`${plural(c.length,'demo')} selected`:S.message);
+  if(!busy&&c.length){const t=[];if(S.message)t.push(S.message);if(size)t.push(`${unknown?'at least':'needs'} ${gb(size)}, ${gb(S.free)} free`);if(t.length){const s=el('small','',t.join('. '));if(size>S.free&&S.free)s.style.color='var(--bad)';sum.append(s)}}
+  const go=$('run');go.textContent=busy==='run'||busy==='scan'?'Stop':c.length?`${c.every(i=>i.action!=='extract')?'Rename':'Extract'} ${plural(c.length,'demo')}`:'Extract';
+  go.disabled=busy?busy!=='run'&&busy!=='scan':!c.length;
+  $('scan').hidden=!!busy;
+  const ready=S.items.filter(i=>i.status==='ready'&&inMap(i));
+  $('all').hidden=ready.length<2||!!busy;$('all').textContent=c.length?'Select none':'Select all';
+}
+
+/* ---- settings ---- */
+function renderPrefs(){
+  const s=S.settings,l=s.look,b=!!S.busy;
+  $('in').textContent=$('in').title=s.in;$('out').textContent=$('out').title=s.out;
+  all('[data-set]').forEach(c=>{c.checked=s[c.dataset.set];c.disabled=b&&c.dataset.set!=='updates'});
+  all('[data-look]').forEach(c=>c.checked=l[c.dataset.look]);
+  all('[name=theme]').forEach(c=>c.checked=c.value===l.theme);all('[name=accent]').forEach(c=>c.checked=c.value===l.accent);all('[name=after]').forEach(c=>c.checked=c.value===s.after);
+  if(document.activeElement!==$('scale'))$('scale').value=l.scale;$('scaleOut').textContent=$('scale').value+'%';
+  const known=[...$('tpl').options].some(o=>o.value===s.template);
+  if(!editing){$('tpl').value=known?s.template:'custom';$('customBox').hidden=known;$('custom').value=s.template}
+  $('tpl').disabled=$('custom').disabled=b;all('[data-pick]').forEach(x=>x.disabled=b);
+  $('example').textContent=S.example;
+  $('hiddenText').textContent=S.hidden?`${S.hidden} hidden from the list`:'None';$('unhide').hidden=!S.hidden;$('unhide').disabled=b;
+  $('keyText').textContent=S.hasKey?'Added':'Not added, so names use download dates';$('keyBtn').textContent=S.hasKey?'Change':'Add key';
+  const u=S.update;$('ver').textContent=S.version;$('check').disabled=!!u.stage;
+  $('updText').textContent=u.stage==='checking'?'Checking…':u.error?u.error:u.version?`Version ${u.version} is available`:u.checked?'You have the newest version':'';
+}
+function applyLook(){
+  const l=S.settings.look,r=document.documentElement;
+  r.dataset.theme=l.theme==='system'?(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):l.theme;
+  r.dataset.accent=l.accent;r.style.setProperty('--scale',l.scale/100);r.style.fontSize=15*l.scale/100+'px';
+  $('list').classList.toggle('compact',l.compact);$('list').classList.toggle('nosize',!l.sizes&&view==='demos');
+}
+matchMedia('(prefers-color-scheme: light)').onchange=()=>S&&applyLook();
+
+function renderUpdate(){
+  const u=S.update;$('upd').hidden=!u.version;$('upd').textContent=u.stage==='downloading'||u.stage==='installing'?'Updating…':`Update to ${u.version}`;
+  if(!$('update').open)return;
+  const run=u.stage==='downloading'||u.stage==='installing';
+  $('uTitle').textContent=`Version ${u.version}`;$('uText').textContent=run?(u.stage==='downloading'?`Downloading, ${Math.round(u.progress*100)}%`:'Checking and restarting. This takes a few seconds.'):`You have ${S.version}. The app downloads the new version from GitHub, checks it and restarts. Your demos and settings stay.`;
+  $('notes').hidden=!u.notes;$('notes').textContent=u.notes;$('uBar').hidden=!run;$('uBar').firstChild.style.width=u.progress*100+'%';
+  $('uerr').textContent=u.error;$('uGo').disabled=run||!!S.busy;$('uLater').hidden=run;
+}
+
+function render(){
+  applyLook();renderPrefs();renderUpdate();
+  $('hint').hidden=view!=='demos'||S.hasKey||!S.items.some(i=>active(i)&&i.map);
+  if(view==='prefs')return;
+  strip();view==='find'?renderFind():renderDemos();foot();
+}
+function show(v){view=v;filter='';all('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===v));
+  $('finder').hidden=v!=='find';$('list').hidden=v==='prefs';$('prefs').hidden=v!=='prefs';document.querySelector('footer').hidden=v==='prefs';if(v==='prefs')$('strip').hidden=true;
+  $('list').scrollTop=0;render();if(v==='find'&&S.hasKey)$('nick').focus()}
+all('[data-tab]').forEach(b=>b.onclick=()=>show(b.dataset.tab));
+
+/* ---- controls ---- */
+const save=o=>act('settings',{...S.settings,...o}),look=o=>{Object.assign(S.settings.look,o);applyLook();if(view!=='prefs')render();return act('look',o)};
+all('[data-set]').forEach(c=>c.onchange=()=>save({[c.dataset.set]:c.checked}));
+all('[data-look]').forEach(c=>c.onchange=()=>{if(c.dataset.look==='done')showDone=null;look({[c.dataset.look]:c.checked})});
+all('[name=theme]').forEach(c=>c.onchange=()=>look({theme:c.value}));
+all('[name=after]').forEach(c=>c.onchange=()=>save({after:c.value}));
+for(const [n,c] of Object.entries(ACCENTS)){const l=el('label','swatch'),i=el('input'),d=el('span');i.type='radio';i.name='accent';i.value=n;i.setAttribute('aria-label',n);d.style.setProperty('--c',c);l.title=n;l.append(i,d);i.onchange=()=>look({accent:n});$('accents').append(l)}
+$('scale').oninput=()=>{$('scaleOut').textContent=$('scale').value+'%'};
+$('scale').onchange=()=>look({scale:+$('scale').value});
+$('tpl').onchange=e=>{editing=e.target.value==='custom';$('customBox').hidden=!editing;editing?$('custom').focus():save({template:e.target.value})};
+$('custom').oninput=()=>{editing=true};
+$('custom').onchange=async e=>{try{await api('settings',{...S.settings,template:e.target.value});editing=false;render()}catch(x){toast(x.message)}};
+$('unhide').onclick=()=>act('unhide');
+$('check').onclick=()=>api('update/check').catch(()=>{});
+$('page').onclick=()=>act('update/page');
+$('watch').onchange=e=>act('watch',{on:e.target.checked});
+$('open').onclick=()=>act('open');
+$('scan').onclick=()=>act('scan');
+async function openRooms(){const ids=picked().slice(0,ROOMS).map(m=>m.id);$('run').disabled=true;
+  try{await api('rooms',{ids});ids.forEach(i=>on.delete(i))}catch(x){toast(x.message)}render()}
+$('run').onclick=()=>view==='find'?openRooms():S.busy?act('stop'):act('run',{ids:chosen().map(i=>i.id)});
+$('all').onclick=()=>{
+  if(view==='find'){const n=picked().length;for(const m of matches())if(n)on.delete(m.id);else if(!owned(m)&&!m.listed)on.add(m.id)}
+  else{const c=chosen().length;for(const i of S.items)if(i.status==='ready'&&inMap(i))c?off.add(i.id):off.delete(i.id)}
+  render()};
+async function find(name,isTeam){if(finding)return;finding=true;$('nerr').textContent='';renderFind();
+  try{const r=await api('find',{name,team:isTeam});choices=r.choices;if(!choices){on.clear();filter='';kind(S.player.team);$('nick').value=S.player.name}}catch(x){$('nerr').textContent=x.message}
+  finding=false;render()}
+$('findForm').onsubmit=e=>{e.preventDefault();find($('nick').value,team())};
+all('[name=kind]').forEach(x=>x.onchange=()=>{kind(team());$('nerr').textContent='';$('nick').focus();$('nick').select()});
+
+/* ---- dialogs ---- */
+all('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+async function go(p){
+  try{const l=await api('browse',{path:p}),will=l.asked&&picking==='out';
+    $('ferr').textContent=l.asked&&!will?"That folder doesn't exist. This is the closest one that does.":'';$('fnote').textContent=will?"This folder doesn't exist yet. It will be created.":'';$('fpath').value=will?l.asked:l.path;
+    $('places').replaceChildren(...l.places.map(x=>btn(x.name,()=>go(x.path))));
+    const d=l.dirs.map(x=>btn(x.split(/[\\/]/).filter(Boolean).pop(),()=>go(x)));
+    if(l.parent)d.unshift(btn('.. up one folder',()=>go(l.parent)));
+    if(picking==='in'&&l.demos)d.unshift(el('div','note',plural(l.demos,'demo')+' here'));
+    $('dirs').replaceChildren(...d);$('dirs').scrollTop=0}
+  catch(e){$('ferr').textContent=e.message}
+}
+function openFolder(w){picking=w;$('folderTitle').textContent=w==='in'?'Folder with your downloaded demos':'Folder for the extracted demos';$('folder').showModal();go(S.settings[w])}
+all('[data-pick]').forEach(b=>b.onclick=()=>openFolder(b.dataset.pick));
+$('fpath').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go(e.target.value)}};
+$('fuse').onclick=async()=>{try{await api('settings',{...S.settings,[picking]:$('fpath').value});$('folder').close()}catch(e){$('ferr').textContent=e.message}};
+
+function openKey(){$('kerr').textContent='';$('keyIn').value='';$('kdel').hidden=!S.hasKey;$('key').showModal()}
+$('keyBtn').onclick=$('hintKey').onclick=openKey;
+$('ksave').onclick=async()=>{const v=$('keyIn').value.trim();if(!v){$('kerr').textContent='Paste the key first.';return}
+  $('ksave').disabled=true;$('kerr').textContent='';try{await api('key',{key:v});$('key').close()}catch(e){$('kerr').textContent=e.message}$('ksave').disabled=false};
+$('kdel').onclick=async()=>{await act('key',{key:''});$('key').close()};
+
+function openClean(){const l=S.leftover;$('cerr').textContent='';$('cleanTitle').textContent=`Clean up ${plural(l.length,'download')}, ${gb(l.reduce((s,x)=>s+x.size,0))}`;
+  $('cleanList').replaceChildren(...l.map(x=>{const d=el('div');d.append(el('span','',x.name),el('span','',gb(x.size)));d.title=x.name;return d}));$('clean').showModal()}
+$('cleanGo').onclick=async()=>{$('cleanGo').disabled=true;try{await api('clean');$('clean').close()}catch(e){$('cerr').textContent=e.message}$('cleanGo').disabled=false};
+
+$('upd').onclick=()=>{$('update').showModal();renderUpdate()};
+$('update').oncancel=e=>{if(S.update.stage)e.preventDefault()};
+$('uGo').onclick=async()=>{installing=true;$('uerr').textContent='';try{await api('update/install')}catch(e){installing=false;$('uerr').textContent=e.message}};
+
+/* ---- live state ---- */
+let raf=0,full=false;
+const soon=f=>{full=full||f;if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(full){full=false;render()}else if(view!=='prefs'){strip();foot()}})};
+const es=new EventSource('/events');let lost=false;
+es.onmessage=e=>{const m=JSON.parse(e.data);
+  if(m.kind==='state'){
+    if(loaded&&loaded!==m.data.version)return location.reload(); // the app was updated and is back
+    loaded=m.data.version;
+    if(installing&&lost){installing=false;toast("The new version didn't start, so the previous one was put back.");$('update').close()}
+    if(m.data.update.error)installing=false;
+    lost=false;S=m.data;document.body.classList.remove('wait');if(!document.querySelector('[data-tab][aria-selected=true]'))show('demos');else render()}
+  else if(m.kind==='item'&&S){const n=S.items.findIndex(i=>i.id===m.data.id);if(n<0)return;const was=S.items[n].status;S.items[n]=m.data;
+    if(was!==m.data.status)soon(true);else{if(view==='demos')$('i'+m.data.id)?.replaceWith(row(m.data));soon(false)}}};
+es.onerror=()=>{lost=true;if(es.readyState===2)toast('The app has closed. Start it again from its icon.')};
+</script>
+</html>
